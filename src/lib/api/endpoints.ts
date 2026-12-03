@@ -1,0 +1,386 @@
+import {
+  AppointmentItem,
+  AppointmentStatus,
+  AuditLogEntry,
+  AuthSession,
+  AuthUser,
+  BlockedTimeItem,
+  Chair,
+  ClinicSettings,
+  DentistOption,
+  DentitionType,
+  InvoiceRecord,
+  ModuleName,
+  ModulePermissionsMap,
+  OdontogramResponse,
+  PaginatedResponse,
+  Patient,
+  PatientBillingSummary,
+  PaymentMethod,
+  PaymentRecord,
+  ProcedureItem,
+  RevenueReportSummary,
+  Role,
+  RolePermissionRecord,
+  ToothCondition,
+  ToothRecordEvent,
+  ToothSurface,
+  TreatmentItemStatus,
+  TreatmentPlan,
+  VisitNoteItem,
+} from '@/types';
+import { apiRequest, getStoredTokens } from './client';
+
+export const authApi = {
+  login: (payload: { email: string; password: string }) =>
+    apiRequest<AuthSession>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  demoLogin: (payload: { role: Role; password?: string }) =>
+    apiRequest<AuthSession>('/auth/demo-login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  register: (payload: { email: string; password: string; fullName: string }) =>
+    apiRequest<{ message: string; email: string; devVerificationToken?: string }>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  verifyEmail: (payload: { email: string; token: string }) =>
+    apiRequest<{ message: string }>('/auth/verify-email', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  logout: () => apiRequest<{ message: string }>('/auth/logout', { method: 'POST' }),
+
+  me: () => apiRequest<{ user: AuthUser; permissions: ModulePermissionsMap }>('/auth/me'),
+};
+
+export const clinicApi = {
+  getSettings: () => apiRequest<ClinicSettings>('/clinic-settings'),
+
+  updateSettings: (payload: Partial<ClinicSettings>) =>
+    apiRequest<ClinicSettings>('/clinic-settings', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  getChairs: (includeInactive = false) =>
+    apiRequest<Chair[]>(`/chairs?includeInactive=${includeInactive}`),
+
+  createChair: (payload: { name: string; code: string; room?: string; notes?: string }) =>
+    apiRequest<Chair>('/chairs', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateChair: (id: string, payload: Partial<Chair>) =>
+    apiRequest<Chair>(`/chairs/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  getUsers: (page = 1, limit = 50) =>
+    apiRequest<PaginatedResponse<AuthUser>>(`/users?page=${page}&limit=${limit}`),
+
+  createUser: (payload: {
+    email: string;
+    password: string;
+    fullName: string;
+    role: Role;
+    specialty?: string;
+    phone?: string;
+  }) =>
+    apiRequest<AuthUser>('/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateUser: (id: string, payload: Partial<AuthUser>) =>
+    apiRequest<AuthUser>(`/users/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  getRolePermissions: () => apiRequest<RolePermissionRecord[]>('/role-permissions'),
+
+  updateRolePermissions: (
+    role: Role,
+    permissions: Array<{ module: ModuleName; view: boolean; edit: boolean }>,
+  ) =>
+    apiRequest<RolePermissionRecord>(`/role-permissions/${role}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ permissions }),
+    }),
+
+  getAuditLogs: (page = 1, limit = 25) =>
+    apiRequest<PaginatedResponse<AuditLogEntry>>(`/audit-logs?page=${page}&limit=${limit}`),
+
+  getDentists: () => apiRequest<DentistOption[]>('/users/dentists'),
+};
+
+export const appointmentsApi = {
+  listRange: (params: { start: string; end: string; chairId?: string; dentistId?: string }) => {
+    const query = new URLSearchParams({ start: params.start, end: params.end });
+    if (params.chairId) query.set('chairId', params.chairId);
+    if (params.dentistId) query.set('dentistId', params.dentistId);
+    return apiRequest<{ appointments: AppointmentItem[]; blockedTimes: BlockedTimeItem[] }>(
+      `/appointments?${query.toString()}`,
+    );
+  },
+
+  create: (payload: {
+    patientId: string;
+    chairId: string;
+    dentistId: string;
+    startTime: string;
+    endTime: string;
+    reason?: string;
+    notes?: string;
+  }) =>
+    apiRequest<AppointmentItem>('/appointments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  update: (
+    id: string,
+    payload: {
+      chairId?: string;
+      dentistId?: string;
+      startTime?: string;
+      endTime?: string;
+      reason?: string;
+      notes?: string;
+    },
+  ) =>
+    apiRequest<AppointmentItem>(`/appointments/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  updateStatus: (id: string, status: AppointmentStatus) =>
+    apiRequest<AppointmentItem>(`/appointments/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }),
+
+  createBlockedTime: (payload: {
+    chairId?: string;
+    dentistId?: string;
+    startTime: string;
+    endTime: string;
+    reason: string;
+  }) =>
+    apiRequest<BlockedTimeItem>('/appointments/blocked-times', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteBlockedTime: (id: string) =>
+    apiRequest<{ deleted: boolean }>(`/appointments/blocked-times/${id}`, {
+      method: 'DELETE',
+    }),
+};
+
+export const odontogramApi = {
+  getChart: (patientId: string, asOf?: string) => {
+    const query = asOf ? `?asOf=${encodeURIComponent(asOf)}` : '';
+    return apiRequest<OdontogramResponse>(`/patients/${patientId}/odontogram${query}`);
+  },
+
+  recordEvent: (
+    patientId: string,
+    payload: {
+      toothCode: string;
+      dentition: DentitionType;
+      surface: ToothSurface;
+      condition: ToothCondition;
+      note?: string;
+    },
+  ) =>
+    apiRequest<ToothRecordEvent>(`/patients/${patientId}/odontogram/records`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  createVisitNote: (
+    patientId: string,
+    payload: { content: string; toothCodes?: string[] },
+  ) =>
+    apiRequest<VisitNoteItem>(`/patients/${patientId}/odontogram/notes`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};
+
+export const proceduresApi = {
+  list: (includeInactive = false) =>
+    apiRequest<ProcedureItem[]>(`/procedures?includeInactive=${includeInactive}`),
+
+  create: (payload: {
+    code: string;
+    name: string;
+    description?: string;
+    category?: string;
+    defaultPrice: number;
+    isPublic?: boolean;
+  }) =>
+    apiRequest<ProcedureItem>('/procedures', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  update: (id: string, payload: Partial<ProcedureItem>) =>
+    apiRequest<ProcedureItem>(`/procedures/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+};
+
+export const treatmentPlansApi = {
+  listByPatient: (patientId: string) =>
+    apiRequest<TreatmentPlan[]>(`/patients/${patientId}/treatment-plans`),
+
+  create: (
+    patientId: string,
+    payload: {
+      title: string;
+      notes?: string;
+      items?: Array<{
+        procedureId: string;
+        toothCode?: string;
+        surface?: ToothSurface;
+        quantity?: number;
+        unitPrice?: number;
+      }>;
+    },
+  ) =>
+    apiRequest<TreatmentPlan>(`/patients/${patientId}/treatment-plans`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  addItem: (
+    patientId: string,
+    planId: string,
+    payload: {
+      procedureId: string;
+      toothCode?: string;
+      surface?: ToothSurface;
+      quantity?: number;
+      unitPrice?: number;
+    },
+  ) =>
+    apiRequest<TreatmentPlan>(`/patients/${patientId}/treatment-plans/${planId}/items`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  approvePlan: (patientId: string, planId: string) =>
+    apiRequest<TreatmentPlan>(`/patients/${patientId}/treatment-plans/${planId}/approve`, {
+      method: 'PATCH',
+    }),
+
+  updateItemStatus: (
+    patientId: string,
+    planId: string,
+    itemId: string,
+    status: TreatmentItemStatus,
+  ) =>
+    apiRequest<TreatmentPlan>(
+      `/patients/${patientId}/treatment-plans/${planId}/items/${itemId}/status`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      },
+    ),
+
+  removeItem: (patientId: string, planId: string, itemId: string) =>
+    apiRequest<TreatmentPlan>(`/patients/${patientId}/treatment-plans/${planId}/items/${itemId}`, {
+      method: 'DELETE',
+    }),
+};
+
+export const billingApi = {
+  listInvoices: (page = 1, limit = 30) =>
+    apiRequest<PaginatedResponse<InvoiceRecord>>(`/billing/invoices?page=${page}&limit=${limit}`),
+
+  getRevenueReport: () => apiRequest<RevenueReportSummary>('/billing/reports/summary'),
+
+  getPatientSummary: (patientId: string) =>
+    apiRequest<PatientBillingSummary>(`/billing/patients/${patientId}`),
+
+  generateFromPlan: (
+    patientId: string,
+    payload: { treatmentPlanId: string; itemIds?: string[]; notes?: string },
+  ) =>
+    apiRequest<InvoiceRecord>(`/billing/patients/${patientId}/from-plan`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  recordPayment: (
+    invoiceId: string,
+    payload: { amount: number; method: PaymentMethod; reference?: string; notes?: string },
+  ) =>
+    apiRequest<{ invoice: InvoiceRecord; payment: PaymentRecord }>(
+      `/billing/invoices/${invoiceId}/payments`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  openPdf: async (invoiceId: string) => {
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
+    const { accessToken } = getStoredTokens();
+    const res = await fetch(`${baseUrl}/billing/invoices/${invoiceId}/pdf`, {
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+    });
+    if (!res.ok) throw new Error('Unable to load invoice PDF');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+  },
+};
+
+export const patientsApi = {
+  list: (params: { search?: string; page?: number; limit?: number } = {}) => {
+    const query = new URLSearchParams();
+    if (params.search) query.set('search', params.search);
+    if (params.page) query.set('page', String(params.page));
+    if (params.limit) query.set('limit', String(params.limit));
+    return apiRequest<PaginatedResponse<Patient>>(`/patients?${query.toString()}`);
+  },
+
+  getById: (id: string) => apiRequest<Patient>(`/patients/${id}`),
+
+  create: (payload: {
+    firstName: string;
+    lastName: string;
+    phone: string;
+    email?: string;
+    dateOfBirth?: string;
+    gender?: 'male' | 'female' | 'other';
+    address?: string;
+    medicalAlerts?: string[];
+    allergies?: string[];
+    notes?: string;
+  }) =>
+    apiRequest<Patient>('/patients', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  update: (id: string, payload: Partial<Patient>) =>
+    apiRequest<Patient>(`/patients/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+};
