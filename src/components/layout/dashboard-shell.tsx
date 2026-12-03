@@ -1,8 +1,11 @@
 'use client';
 
 import {
+  Bell,
   Calendar,
   ClipboardList,
+  Globe,
+  Inbox,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -54,6 +57,24 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Billing',
     icon: Receipt,
     module: ModuleName.BILLING,
+  },
+  {
+    href: '/reminders',
+    label: 'Reminders',
+    icon: Bell,
+    module: ModuleName.REMINDERS,
+  },
+  {
+    href: '/inbox',
+    label: 'Public Inbox',
+    icon: Inbox,
+    module: ModuleName.APPOINTMENTS,
+  },
+  {
+    href: '/site-cms',
+    label: 'Website CMS',
+    icon: Globe,
+    module: ModuleName.SITE_CMS,
   },
   {
     href: '/settings',

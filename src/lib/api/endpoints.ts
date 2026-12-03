@@ -1,27 +1,36 @@
 import {
   AppointmentItem,
   AppointmentStatus,
+  AttachmentCategory,
+  AttachmentItem,
   AuditLogEntry,
   AuthSession,
   AuthUser,
   BlockedTimeItem,
+  BookingRequestItem,
   Chair,
   ClinicSettings,
   DentistOption,
   DentitionType,
   InvoiceRecord,
+  MessageTemplateItem,
   ModuleName,
   ModulePermissionsMap,
   OdontogramResponse,
   PaginatedResponse,
   Patient,
   PatientBillingSummary,
+  PatientTimelineEvent,
   PaymentMethod,
   PaymentRecord,
   ProcedureItem,
+  PublicSitePayload,
+  QuoteRequestItem,
+  ReminderLogItem,
   RevenueReportSummary,
   Role,
   RolePermissionRecord,
+  SiteCmsSettings,
   ToothCondition,
   ToothRecordEvent,
   ToothSurface,
@@ -350,6 +359,39 @@ export const billingApi = {
   },
 };
 
+export const remindersApi = {
+  listLogs: (page = 1, limit = 30) =>
+    apiRequest<PaginatedResponse<ReminderLogItem>>(`/reminders/logs?page=${page}&limit=${limit}`),
+
+  listTemplates: () => apiRequest<MessageTemplateItem[]>('/reminders/templates'),
+
+  updateTemplate: (
+    id: string,
+    payload: { subject?: string; body?: string; isActive?: boolean },
+  ) =>
+    apiRequest<MessageTemplateItem>(`/reminders/templates/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  sendNow: (appointmentId: string) =>
+    apiRequest<{ sentCount: number }>(`/reminders/appointments/${appointmentId}/send-now`, {
+      method: 'POST',
+    }),
+
+  respond: (token: string, action: 'confirm' | 'cancel') =>
+    apiRequest<{
+      status: string;
+      startTime: string;
+      patientName?: string;
+      dentistName?: string;
+      chairName?: string;
+    }>('/reminders/respond', {
+      method: 'POST',
+      body: JSON.stringify({ token, action }),
+    }),
+};
+
 export const patientsApi = {
   list: (params: { search?: string; page?: number; limit?: number } = {}) => {
     const query = new URLSearchParams();
@@ -380,6 +422,145 @@ export const patientsApi = {
 
   update: (id: string, payload: Partial<Patient>) =>
     apiRequest<Patient>(`/patients/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  getTimeline: (id: string) =>
+    apiRequest<PatientTimelineEvent[]>(`/patients/${id}/timeline`),
+};
+
+export const attachmentsApi = {
+  listByPatient: (patientId: string) =>
+    apiRequest<AttachmentItem[]>(`/patients/${patientId}/attachments`),
+
+  upload: async (
+    patientId: string,
+    file: File,
+    category: AttachmentCategory,
+    notes?: string,
+  ): Promise<AttachmentItem> => {
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
+    const { accessToken } = getStoredTokens();
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('category', category);
+    if (notes) formData.append('notes', notes);
+
+    const res = await fetch(`${baseUrl}/patients/${patientId}/attachments`, {
+      method: 'POST',
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+      body: formData,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message ?? 'Upload failed');
+    }
+    return res.json() as Promise<AttachmentItem>;
+  },
+
+  fetchBlobUrl: async (patientId: string, attachmentId: string): Promise<string> => {
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
+    const { accessToken } = getStoredTokens();
+    const res = await fetch(`${baseUrl}/patients/${patientId}/attachments/${attachmentId}/file`, {
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+    });
+    if (!res.ok) throw new Error('Unable to load file');
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  },
+
+  delete: (patientId: string, attachmentId: string) =>
+    apiRequest<{ deleted: boolean }>(`/patients/${patientId}/attachments/${attachmentId}`, {
+      method: 'DELETE',
+    }),
+};
+
+export const publicPortalApi = {
+  getSiteData: () => apiRequest<PublicSitePayload>('/public/site'),
+
+  submitBooking: (payload: {
+    name: string;
+    phone: string;
+    email: string;
+    serviceOrReason: string;
+    preferredDentistId?: string;
+    preferredDate: string;
+    preferredTimeWindow: string;
+    notes?: string;
+    consentAccepted: boolean;
+    website?: string;
+  }) =>
+    apiRequest<{ id: string; status: string; message: string }>('/public/booking-requests', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  submitQuote: async (formData: FormData) => {
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
+    const res = await fetch(`${baseUrl}/public/quote-requests`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      const msg = Array.isArray(err.message) ? err.message.join(', ') : err.message;
+      throw new Error(msg ?? 'Failed to submit quote request');
+    }
+    return res.json() as Promise<{ id: string; status: string; message: string }>;
+  },
+};
+
+export const inboxApi = {
+  listBookings: () => apiRequest<BookingRequestItem[]>('/inbox/booking-requests'),
+
+  approveBooking: (
+    id: string,
+    payload: {
+      chairId: string;
+      dentistId: string;
+      startTime: string;
+      endTime: string;
+      staffNotes?: string;
+    },
+  ) =>
+    apiRequest<{ request: BookingRequestItem }>(`/inbox/booking-requests/${id}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  declineBooking: (id: string, staffNotes?: string) =>
+    apiRequest<BookingRequestItem>(`/inbox/booking-requests/${id}/decline`, {
+      method: 'PATCH',
+      body: JSON.stringify({ staffNotes }),
+    }),
+
+  listQuotes: () => apiRequest<QuoteRequestItem[]>('/inbox/quote-requests'),
+
+  updateQuote: (
+    id: string,
+    payload: {
+      status: QuoteRequestItem['status'];
+      estimatedAmount?: number;
+      quoteReplyNotes?: string;
+    },
+  ) =>
+    apiRequest<QuoteRequestItem>(`/inbox/quote-requests/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  convertQuote: (id: string, payload: { planTitle?: string; procedureIds?: string[] }) =>
+    apiRequest<{ patientId: string; quote: QuoteRequestItem }>(`/inbox/quote-requests/${id}/convert`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};
+
+export const siteCmsApi = {
+  get: () => apiRequest<SiteCmsSettings>('/site-cms'),
+  update: (payload: Partial<SiteCmsSettings>) =>
+    apiRequest<SiteCmsSettings>('/site-cms', {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),

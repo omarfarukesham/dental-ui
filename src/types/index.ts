@@ -366,3 +366,123 @@ export interface RevenueReportSummary {
   totalCollected: number;
   totalOutstanding: number;
 }
+
+export interface MessageTemplateItem {
+  _id: string;
+  key: string;
+  name: string;
+  channel: 'email' | 'sms';
+  subject?: string;
+  body: string;
+  isActive: boolean;
+}
+
+export interface ReminderLogItem {
+  _id: string;
+  appointmentId: string;
+  patientId: string | { _id: string; fullName: string; patientCode: string };
+  channel: 'email' | 'sms';
+  recipient: string;
+  templateKey: string;
+  status: 'sent' | 'skipped' | 'failed';
+  providerMessageId?: string;
+  errorMessage?: string;
+  sentAt: string;
+}
+
+export enum AttachmentCategory {
+  XRAY = 'xray',
+  PHOTO = 'photo',
+  PDF = 'pdf',
+  OTHER = 'other',
+}
+
+export interface AttachmentItem {
+  _id: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  category: AttachmentCategory;
+  notes?: string;
+  uploadedByName: string;
+  createdAt: string;
+}
+
+export interface PatientTimelineEvent {
+  id: string;
+  type: 'appointment' | 'visit_note' | 'chart_change' | 'treatment_plan' | 'invoice' | 'attachment';
+  date: string;
+  title: string;
+  description: string;
+}
+
+export interface SiteCmsSettings {
+  _id: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  clinicStory: string;
+  whatsappUrl?: string;
+  mapEmbedUrl?: string;
+  showPricesOnPublicSite: boolean;
+  testimonials: Array<{ authorName: string; rating: number; quote: string }>;
+  faqs: Array<{ question: string; answer: string }>;
+  gallery: Array<{ title: string; imageUrl: string; caption?: string }>;
+}
+
+export interface PublicSitePayload {
+  clinic: {
+    clinicName: string;
+    phone: string;
+    email: string;
+    address: string;
+    currency: string;
+    workingHours: WorkingHour[];
+  };
+  site: SiteCmsSettings;
+  dentists: Array<{
+    _id: string;
+    fullName: string;
+    specialty?: string;
+    bio?: string;
+  }>;
+  services: Array<{
+    _id: string;
+    code: string;
+    name: string;
+    description?: string;
+    category: string;
+    defaultPrice?: number;
+  }>;
+}
+
+export interface BookingRequestItem {
+  _id: string;
+  name: string;
+  phone: string;
+  email: string;
+  serviceOrReason: string;
+  preferredDentistId?: { _id: string; fullName: string; specialty?: string };
+  preferredDate: string;
+  preferredTimeWindow: string;
+  notes?: string;
+  status: 'pending' | 'approved' | 'declined';
+  linkedPatientId?: string;
+  linkedAppointmentId?: string;
+  createdAt: string;
+}
+
+export interface QuoteRequestItem {
+  _id: string;
+  name: string;
+  phone: string;
+  email: string;
+  serviceOfInterest: string;
+  description: string;
+  status: 'new' | 'in_review' | 'quoted' | 'closed';
+  files: Array<{ originalName: string; mimeType: string; sizeBytes: number }>;
+  estimatedAmount?: number;
+  quoteReplyNotes?: string;
+  linkedPatientId?: string;
+  linkedTreatmentPlanId?: string;
+  createdAt: string;
+}

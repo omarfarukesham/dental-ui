@@ -7,6 +7,8 @@ import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { PatientBillingTab } from '@/components/billing/patient-billing-tab';
 import { OdontogramTab } from '@/components/odontogram/odontogram-tab';
+import { PatientFilesTab } from '@/components/patients/patient-files-tab';
+import { PatientTimelineTab } from '@/components/patients/patient-timeline-tab';
 import { TreatmentPlansTab } from '@/components/treatment-plans/treatment-plans-tab';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -145,13 +147,10 @@ export default function PatientProfilePage() {
         <TreatmentPlansTab patientId={patient._id} patientName={patient.fullName} />
       ) : activeTab === 'Billing' ? (
         <PatientBillingTab patientId={patient._id} />
+      ) : activeTab === 'Files' ? (
+        <PatientFilesTab patientId={patient._id} />
       ) : (
-        <Card>
-          <p className="text-sm text-slate-500">
-            The <span className="font-medium">{activeTab}</span> module will be connected in the
-            upcoming step.
-          </p>
-        </Card>
+        <PatientTimelineTab patientId={patient._id} />
       )}
     </div>
   );
