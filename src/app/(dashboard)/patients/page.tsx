@@ -12,10 +12,11 @@ import { Modal } from '@/components/ui/modal';
 import { ApiError } from '@/lib/api/client';
 import { patientsApi } from '@/lib/api/endpoints';
 import { useAuth } from '@/providers/auth-provider';
-import { ModuleName } from '@/types';
+import { ModuleName, Role } from '@/types';
 
 export default function PatientsPage() {
-  const { hasModuleAccess } = useAuth();
+  const { user, hasModuleAccess } = useAuth();
+  const isDentist = user?.role === Role.DENTIST;
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -78,7 +79,11 @@ export default function PatientsPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Patients</h1>
-          <p className="text-sm text-slate-500">Search records, allergies, and medical alerts</p>
+          <p className="text-sm text-slate-500">
+            {isDentist
+              ? 'Showing patients booked with your profile'
+              : 'Search records, allergies, and medical alerts'}
+          </p>
         </div>
         {canEdit && (
           <Button onClick={() => setModalOpen(true)}>

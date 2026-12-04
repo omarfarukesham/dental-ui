@@ -9,7 +9,7 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { ApiError } from '@/lib/api/client';
-import { billingApi, clinicApi, treatmentPlansApi } from '@/lib/api/endpoints';
+import { billingApi, clinicApi, proceduresApi, treatmentPlansApi } from '@/lib/api/endpoints';
 import { useAuth } from '@/providers/auth-provider';
 import {
   InvoiceRecord,
@@ -32,6 +32,10 @@ export function PatientBillingTab({ patientId }: { patientId: string }) {
   const queryClient = useQueryClient();
 
   const [generateOpen, setGenerateOpen] = useState(false);
+  const [directOpen, setDirectOpen] = useState(false);
+  const [directProcId, setDirectProcId] = useState('');
+  const [directQty, setDirectQty] = useState('1');
+  const [directTooth, setDirectTooth] = useState('');
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [paymentInvoice, setPaymentInvoice] = useState<InvoiceRecord | null>(null);
   const [payAmount, setPayAmount] = useState('');
@@ -54,6 +58,12 @@ export function PatientBillingTab({ patientId }: { patientId: string }) {
     queryFn: () => treatmentPlansApi.listByPatient(patientId),
   });
 
+  const { data: procedures = [] } = useQuery({
+    queryKey: ['procedures'],
+    queryFn: () => proceduresApi.list(false),
+    enabled: canEdit,
+  });
+
   const billablePlans = plans.filter((p) =>
     p.items.some((i) => i.status === TreatmentItemStatus.COMPLETED && !i.invoiced),
   );
@@ -72,6 +82,27 @@ export function PatientBillingTab({ patientId }: { patientId: string }) {
       setError(null);
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to generate invoice'),
+  });
+
+  const directMutation = useMutation({
+    mutationFn: () =>
+      billingApi.createDirect(patientId, {
+        items: [
+          {
+            procedureId: directProcId || procedures[0]?._id,
+            quantity: Number(directQty) || 1,
+            toothCode: directTooth || undefined,
+          },
+        ],
+      }),
+    onSuccess: () => {
+      invalidate();
+      setDirectOpen(false);
+      setDirectQty('1');
+      setDirectTooth('');
+      setError(null);
+    },
+    onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to create invoice'),
   });
 
   const payMutation = useMutation({
@@ -135,18 +166,34 @@ export function PatientBillingTab({ patientId }: { patientId: string }) {
       <Card className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-base font-semibold">Invoices</h3>
-          {canEdit && billablePlans.length > 0 && (
-            <Button
-              size="sm"
-              onClick={() => {
-                setSelectedPlanId(billablePlans[0]._id);
-                setError(null);
-                setGenerateOpen(true);
-              }}
-            >
-              <Plus className="h-4 w-4" />
-              Generate Invoice from Completed Work
-            </Button>
+          {canEdit && (
+            <div className="flex flex-wrap gap-2">
+              {billablePlans.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setSelectedPlanId(billablePlans[0]._id);
+                    setError(null);
+                    setGenerateOpen(true);
+                  }}
+                >
+                  <Plus className="h-4 w-4" />
+                  Generate from Completed Plan
+                </Button>
+              )}
+              <Button
+                size="sm"
+                onClick={() => {
+                  setDirectProcId(procedures[0]?._id ?? '');
+                  setError(null);
+                  setDirectOpen(true);
+                }}
+              >
+                <Plus className="h-4 w-4" />
+                New Invoice
+              </Button>
+            </div>
           )}
         </div>
 
@@ -203,6 +250,64 @@ export function PatientBillingTab({ patientId }: { patientId: string }) {
           </div>
         )}
       </Card>
+
+      {/* Direct Invoice Modal */}
+      <Modal
+        open={directOpen}
+        title="Create New Invoice"
+        onClose={() => setDirectOpen(false)}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            directMutation.mutate();
+          }}
+          className="space-y-4"
+        >
+          <div className="space-y-1">
+            <label className="block text-sm font-medium">Procedure</label>
+            <select
+              required
+              value={directProcId}
+              onChange={(e) => setDirectProcId(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+            >
+              {procedures.map((p) => (
+                <option key={p._id} value={p._id}>
+                  {p.code} — {p.name} ({currency} {p.defaultPrice})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              id="directQty"
+              label="Quantity"
+              type="number"
+              min="1"
+              required
+              value={directQty}
+              onChange={(e) => setDirectQty(e.target.value)}
+            />
+            <Input
+              id="directTooth"
+              label="Tooth (optional)"
+              placeholder="36"
+              value={directTooth}
+              onChange={(e) => setDirectTooth(e.target.value)}
+            />
+          </div>
+          {error && <p className="text-sm text-rose-600">{error}</p>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setDirectOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={directMutation.isPending || !procedures.length}>
+              {directMutation.isPending ? 'Creating...' : 'Create Invoice'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Generate Invoice Modal */}
       <Modal

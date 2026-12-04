@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, FileText, Trash2, Upload } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -16,10 +16,12 @@ export function PatientFilesTab({ patientId }: { patientId: string }) {
   const canEdit = hasModuleAccess(ModuleName.ATTACHMENTS, 'edit');
   const queryClient = useQueryClient();
 
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [category, setCategory] = useState<AttachmentCategory>(AttachmentCategory.XRAY);
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [previewItem, setPreviewItem] = useState<{
     item: AttachmentItem;
     url: string;
@@ -36,10 +38,15 @@ export function PatientFilesTab({ patientId }: { patientId: string }) {
       queryClient.invalidateQueries({ queryKey: ['attachments', patientId] });
       queryClient.invalidateQueries({ queryKey: ['timeline', patientId] });
       setFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
       setNotes('');
       setError(null);
+      setSuccessMsg('File saved successfully.');
     },
-    onError: (err) => setError(err instanceof Error ? err.message : 'Upload failed'),
+    onError: (err) => {
+      setSuccessMsg(null);
+      setError(err instanceof Error ? err.message : 'Upload failed');
+    },
   });
 
   const deleteMutation = useMutation({
@@ -83,10 +90,14 @@ export function PatientFilesTab({ patientId }: { patientId: string }) {
             </h3>
             <div className="grid gap-3 sm:grid-cols-3">
               <input
+                ref={fileInputRef}
                 type="file"
                 accept="image/jpeg,image/png,image/webp,application/pdf"
                 required
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                onChange={(e) => {
+                  setSuccessMsg(null);
+                  setFile(e.target.files?.[0] ?? null);
+                }}
                 className="text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-teal-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-teal-700 hover:file:bg-teal-100 dark:text-slate-300"
               />
               <select
@@ -108,9 +119,10 @@ export function PatientFilesTab({ patientId }: { patientId: string }) {
               />
             </div>
             {error && <p className="text-sm text-rose-600">{error}</p>}
+            {successMsg && <p className="text-sm text-teal-600 dark:text-teal-400">{successMsg}</p>}
             <Button type="submit" size="sm" disabled={!file || uploadMutation.isPending}>
               <Upload className="h-4 w-4" />
-              {uploadMutation.isPending ? 'Uploading...' : 'Upload File'}
+              {uploadMutation.isPending ? 'Saving...' : 'Save File'}
             </Button>
           </form>
         </Card>

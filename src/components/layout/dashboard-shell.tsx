@@ -7,6 +7,7 @@ import {
   Globe,
   Inbox,
   LayoutDashboard,
+  ListChecks,
   LogOut,
   Menu,
   Moon,
@@ -35,6 +36,13 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   {
+    href: '/queue',
+    label: 'Queue',
+    icon: ListChecks,
+    module: ModuleName.APPOINTMENTS,
+    roles: [Role.ADMIN, Role.DENTIST, Role.RECEPTIONIST],
+  },
+  {
     href: '/patients',
     label: 'Patients',
     icon: Users,
@@ -42,7 +50,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     href: '/calendar',
-    label: 'Appointments',
+    label: 'Calendar',
     icon: Calendar,
     module: ModuleName.APPOINTMENTS,
   },
@@ -90,6 +98,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -117,7 +126,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950">
+    <div className="flex h-screen overflow-hidden bg-slate-50 dark:bg-slate-950">
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
@@ -126,28 +135,45 @@ export function DashboardShell({ children }: { children: ReactNode }) {
         />
       )}
 
-      {/* Sidebar */}
+      {/* Fixed Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-200 bg-white transition-transform lg:static lg:translate-x-0 dark:border-slate-800 dark:bg-slate-900 ${
+        className={`fixed inset-y-0 left-0 z-40 flex h-screen shrink-0 flex-col border-r border-slate-200 bg-white transition-all duration-200 lg:static lg:translate-x-0 dark:border-slate-800 dark:bg-slate-900 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        } ${collapsed ? 'w-20' : 'w-64'}`}
       >
-        <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5 dark:border-slate-800">
-          <Link href="/dashboard" className="flex items-center gap-2 font-bold text-teal-600">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600 text-sm text-white">
-              DC
-            </span>
-            <span className="text-slate-900 dark:text-slate-100">Dental Clinic</span>
-          </Link>
+        {/* Brand / Collapse Toggle */}
+        <div
+          className={`flex h-16 shrink-0 items-center border-b border-slate-200 dark:border-slate-800 ${
+            collapsed ? 'justify-center px-2' : 'justify-between px-5'
+          }`}
+        >
           <button
             type="button"
-            onClick={() => setSidebarOpen(false)}
-            className="rounded-lg p-1 text-slate-500 lg:hidden"
+            onClick={() => setCollapsed((c) => !c)}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="flex items-center gap-2.5 font-bold text-teal-600 focus:outline-none"
           >
-            <X className="h-5 w-5" />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-600 text-sm text-white transition hover:bg-teal-700">
+              DC
+            </span>
+            {!collapsed && (
+              <span className="whitespace-nowrap text-slate-900 dark:text-slate-100">
+                Dental Clinic
+              </span>
+            )}
           </button>
+          {!collapsed && (
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(false)}
+              className="rounded-lg p-1 text-slate-500 lg:hidden"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          )}
         </div>
 
+        {/* Nav Links */}
         <nav className="flex-1 space-y-1 p-3">
           {visibleItems.map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -157,43 +183,61 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                 key={item.href}
                 href={item.href}
                 onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
+                className={`group relative flex items-center rounded-lg py-2.5 text-sm font-medium transition ${
+                  collapsed ? 'justify-center px-2' : 'gap-3 px-3'
+                } ${
                   active
                     ? 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300'
                     : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                 }`}
               >
-                <Icon className="h-4 w-4" />
-                {item.label}
+                <Icon className="h-4 w-4 shrink-0" />
+                {!collapsed && <span className="truncate">{item.label}</span>}
+
+                {collapsed && (
+                  <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 dark:bg-slate-800">
+                    {item.label}
+                  </span>
+                )}
               </Link>
             );
           })}
         </nav>
 
-        <div className="border-t border-slate-200 p-4 dark:border-slate-800">
-          <div className="mb-3">
-            <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
-              {user.fullName}
-            </p>
-            <p className="truncate text-xs text-slate-500">{user.email}</p>
-            <div className="mt-1.5">
-              <Badge tone="teal">{user.role}</Badge>
+        {/* User Footer */}
+        <div className="shrink-0 border-t border-slate-200 p-4 dark:border-slate-800">
+          {!collapsed && (
+            <div className="mb-3">
+              <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                {user.fullName}
+              </p>
+              <p className="truncate text-xs text-slate-500">{user.email}</p>
+              <div className="mt-1.5">
+                <Badge tone="teal">{user.role}</Badge>
+              </div>
             </div>
-          </div>
+          )}
           <button
             type="button"
             onClick={handleLogout}
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
+            className={`group relative flex w-full items-center rounded-lg py-2 text-sm font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40 ${
+              collapsed ? 'justify-center px-2' : 'gap-2 px-3'
+            }`}
           >
-            <LogOut className="h-4 w-4" />
-            Sign out
+            <LogOut className="h-4 w-4 shrink-0" />
+            {!collapsed && <span>Sign out</span>}
+            {collapsed && (
+              <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 dark:bg-slate-800">
+                Sign out ({user.fullName})
+              </span>
+            )}
           </button>
         </div>
       </aside>
 
-      {/* Main Content */}
-      <div className="flex flex-1 flex-col">
-        <header className="flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 lg:px-8 dark:border-slate-800 dark:bg-slate-900">
+      {/* Right Column: Fixed Topbar + Scrollable Middle Content (Hidden Scrollbar) */}
+      <div className="flex h-screen min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 lg:px-8 dark:border-slate-800 dark:bg-slate-900">
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
@@ -216,7 +260,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 lg:p-8">{children}</main>
+        <main className="no-scrollbar flex-1 overflow-y-auto p-4 lg:p-8">{children}</main>
       </div>
     </div>
   );

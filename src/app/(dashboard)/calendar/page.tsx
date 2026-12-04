@@ -1,16 +1,22 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Lock, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Lock, Plus, Printer } from 'lucide-react';
+import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
+import { getChairColorTheme } from '@/components/calendar/chair-colors';
 import { ChairTimeline } from '@/components/calendar/chair-timeline';
-import { WeekOverview } from '@/components/calendar/week-overview';
+import { MiniMonthCalendar } from '@/components/calendar/mini-month-calendar';
+import { MonthGrid } from '@/components/calendar/month-grid';
+import { WeekTimeGrid } from '@/components/calendar/week-time-grid';
+import { NewAppointmentModal } from '@/components/queue/new-appointment-modal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { ApiError } from '@/lib/api/client';
-import { appointmentsApi, clinicApi, patientsApi } from '@/lib/api/endpoints';
+import { appointmentsApi, clinicApi } from '@/lib/api/endpoints';
 import { useAuth } from '@/providers/auth-provider';
 import { AppointmentItem, AppointmentStatus, ModuleName } from '@/types';
 
@@ -27,6 +33,11 @@ function getWeekStart(dateStr: string): string {
   return addDays(dateStr, diff);
 }
 
+function formatShortDate(dateStr: string): string {
+  const d = new Date(`${dateStr}T00:00:00.000Z`);
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
+
 export default function CalendarPage() {
   const { hasModuleAccess } = useAuth();
   const queryClient = useQueryClient();
@@ -34,33 +45,33 @@ export default function CalendarPage() {
 
   const todayStr = new Date().toISOString().slice(0, 10);
   const [dateStr, setDateStr] = useState(todayStr);
-  const [viewMode, setViewMode] = useState<'day' | 'week'>('day');
+  const [viewMode, setViewMode] = useState<'day' | 'week' | 'month'>('week');
+  const [chairFilter, setChairFilter] = useState('');
   const [bannerError, setBannerError] = useState<string | null>(null);
 
-  // Create Appointment modal state
-  const [bookOpen, setBookOpen] = useState(false);
-  const [patientId, setPatientId] = useState('');
-  const [chairId, setChairId] = useState('');
-  const [dentistId, setDentistId] = useState('');
-  const [startTimeLocal, setStartTimeLocal] = useState('10:00');
-  const [durationMin, setDurationMin] = useState('30');
-  const [reason, setReason] = useState('');
-
-  // Block Time modal state
+  const [bookModalOpen, setBookModalOpen] = useState(false);
   const [blockOpen, setBlockOpen] = useState(false);
   const [blockChairId, setBlockChairId] = useState('');
   const [blockStart, setBlockStart] = useState('13:00');
   const [blockEnd, setBlockEnd] = useState('14:00');
   const [blockReason, setBlockReason] = useState('Lunch Break');
-
-  // Detail modal state
   const [selectedAppt, setSelectedAppt] = useState<AppointmentItem | null>(null);
 
-  const rangeStart = viewMode === 'day' ? `${dateStr}T00:00:00.000Z` : `${getWeekStart(dateStr)}T00:00:00.000Z`;
-  const rangeEnd =
-    viewMode === 'day'
-      ? `${addDays(dateStr, 1)}T00:00:00.000Z`
-      : `${addDays(getWeekStart(dateStr), 7)}T00:00:00.000Z`;
+  const weekStart = getWeekStart(dateStr);
+  const weekEnd = addDays(weekStart, 7);
+
+  let rangeStart = `${dateStr}T00:00:00.000Z`;
+  let rangeEnd = `${addDays(dateStr, 1)}T00:00:00.000Z`;
+  if (viewMode === 'week') {
+    rangeStart = `${weekStart}T00:00:00.000Z`;
+    rangeEnd = `${weekEnd}T00:00:00.000Z`;
+  } else if (viewMode === 'month') {
+    const d = new Date(`${dateStr}T00:00:00.000Z`);
+    const monthStart = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
+    const monthEnd = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
+    rangeStart = monthStart.toISOString();
+    rangeEnd = monthEnd.toISOString();
+  }
 
   const { data: settings } = useQuery({
     queryKey: ['clinic-settings'],
@@ -72,37 +83,26 @@ export default function CalendarPage() {
     queryFn: () => clinicApi.getChairs(false),
   });
 
-  const { data: dentists = [] } = useQuery({
-    queryKey: ['dentists'],
-    queryFn: clinicApi.getDentists,
-  });
-
-  const { data: patientsData } = useQuery({
-    queryKey: ['patients', 'all-select'],
-    queryFn: () => patientsApi.list({ page: 1, limit: 100 }),
-  });
-
   const { data: scheduleData, isLoading } = useQuery({
-    queryKey: ['appointments', rangeStart, rangeEnd],
-    queryFn: () => appointmentsApi.listRange({ start: rangeStart, end: rangeEnd }),
+    queryKey: ['appointments', rangeStart, rangeEnd, chairFilter],
+    queryFn: () =>
+      appointmentsApi.listRange({
+        start: rangeStart,
+        end: rangeEnd,
+        chairId: chairFilter || undefined,
+      }),
   });
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['appointments'] });
 
-  const createMutation = useMutation({
-    mutationFn: appointmentsApi.create,
-    onSuccess: () => {
-      invalidate();
-      setBookOpen(false);
-      setReason('');
-      setBannerError(null);
-    },
-    onError: (err) => setBannerError(err instanceof ApiError ? err.message : 'Booking failed'),
-  });
-
   const updateMutation = useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: Parameters<typeof appointmentsApi.update>[1] }) =>
-      appointmentsApi.update(id, payload),
+    mutationFn: ({
+      id,
+      payload,
+    }: {
+      id: string;
+      payload: Parameters<typeof appointmentsApi.update>[1];
+    }) => appointmentsApi.update(id, payload),
     onSuccess: () => {
       invalidate();
       setBannerError(null);
@@ -118,7 +118,8 @@ export default function CalendarPage() {
       setSelectedAppt(updated);
       setBannerError(null);
     },
-    onError: (err) => setBannerError(err instanceof ApiError ? err.message : 'Status update failed'),
+    onError: (err) =>
+      setBannerError(err instanceof ApiError ? err.message : 'Status update failed'),
   });
 
   const blockMutation = useMutation({
@@ -131,30 +132,32 @@ export default function CalendarPage() {
     onError: (err) => setBannerError(err instanceof ApiError ? err.message : 'Block failed'),
   });
 
-  const openQuickBook = (preChairId?: string, preStartIso?: string) => {
-    setBannerError(null);
-    setChairId(preChairId ?? chairs[0]?._id ?? '');
-    setDentistId(dentists[0]?._id ?? '');
-    setPatientId(patientsData?.items[0]?._id ?? '');
-    if (preStartIso) {
-      setStartTimeLocal(preStartIso.slice(11, 16));
+  const handleShiftRange = (dir: -1 | 1) => {
+    if (viewMode === 'day') setDateStr(addDays(dateStr, dir));
+    else if (viewMode === 'week') setDateStr(addDays(dateStr, dir * 7));
+    else {
+      const d = new Date(`${dateStr}T00:00:00.000Z`);
+      d.setUTCMonth(d.getUTCMonth() + dir);
+      setDateStr(d.toISOString().slice(0, 10));
     }
-    setBookOpen(true);
   };
 
-  const handleBookSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const startIso = `${dateStr}T${startTimeLocal}:00.000Z`;
-    const endDate = new Date(new Date(startIso).getTime() + Number(durationMin) * 60000);
-    createMutation.mutate({
-      patientId,
-      chairId,
-      dentistId,
-      startTime: startIso,
-      endTime: endDate.toISOString(),
-      reason: reason || undefined,
-    });
-  };
+  const rangeTitle =
+    viewMode === 'day'
+      ? new Date(`${dateStr}T00:00:00.000Z`).toLocaleDateString('en-GB', {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          timeZone: 'UTC',
+        })
+      : viewMode === 'week'
+        ? `${formatShortDate(weekStart)} to ${formatShortDate(addDays(weekEnd, -1))} ${weekStart.slice(0, 4)}`
+        : new Date(`${dateStr}T00:00:00.000Z`).toLocaleDateString('en-US', {
+            month: 'long',
+            year: 'numeric',
+            timeZone: 'UTC',
+          });
 
   const handleReschedule = (appt: AppointmentItem, newChairId: string, newStartIso: string) => {
     const durationMs = new Date(appt.endTime).getTime() - new Date(appt.startTime).getTime();
@@ -183,66 +186,35 @@ export default function CalendarPage() {
     });
   };
 
+  const visibleChairs = chairFilter ? chairs.filter((c) => c._id === chairFilter) : chairs;
+
   return (
-    <div className="space-y-4">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Appointments</h1>
-          <div className="ml-2 flex items-center rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-            <button
-              type="button"
-              onClick={() => setDateStr(addDays(dateStr, viewMode === 'day' ? -1 : -7))}
-              className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setDateStr(todayStr)}
-              className="px-3 text-xs font-medium"
-            >
-              Today ({dateStr})
-            </button>
-            <button
-              type="button"
-              onClick={() => setDateStr(addDays(dateStr, viewMode === 'day' ? 1 : 7))}
-              className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
+    <div className="space-y-6">
+      {/* Page Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Calendar</h1>
+          <p className="text-sm text-slate-500">
+            Schedule across chairs · no overlaps allowed per chair or dentist
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-800 dark:bg-slate-900">
-            <Button
-              size="sm"
-              variant={viewMode === 'day' ? 'primary' : 'ghost'}
-              onClick={() => setViewMode('day')}
-            >
-              Day
-            </Button>
-            <Button
-              size="sm"
-              variant={viewMode === 'week' ? 'primary' : 'ghost'}
-              onClick={() => setViewMode('week')}
-            >
-              Week
-            </Button>
-          </div>
-
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
           {canEdit && (
-            <>
-              <Button size="sm" variant="outline" onClick={() => setBlockOpen(true)}>
-                <Lock className="h-3.5 w-3.5" />
-                Block Time
-              </Button>
-              <Button size="sm" onClick={() => openQuickBook()}>
-                <Plus className="h-4 w-4" />
-                Book Appointment
-              </Button>
-            </>
+            <Button size="sm" variant="outline" onClick={() => setBlockOpen(true)}>
+              <Lock className="h-3.5 w-3.5" />
+              Block time
+            </Button>
+          )}
+          <Button size="sm" variant="outline" onClick={() => window.print()}>
+            <Printer className="h-3.5 w-3.5" />
+            Print
+          </Button>
+          {canEdit && (
+            <Button size="sm" onClick={() => setBookModalOpen(true)}>
+              <Plus className="h-4 w-4" />
+              New appointment
+            </Button>
           )}
         </div>
       </div>
@@ -256,128 +228,175 @@ export default function CalendarPage() {
         </div>
       )}
 
-      {isLoading ? (
-        <p className="py-12 text-center text-sm text-slate-500">Loading schedule...</p>
-      ) : viewMode === 'day' ? (
-        <ChairTimeline
-          dateStr={dateStr}
-          chairs={chairs}
-          appointments={scheduleData?.appointments ?? []}
-          blockedTimes={scheduleData?.blockedTimes ?? []}
-          workingHours={settings?.workingHours ?? []}
-          canEdit={canEdit}
-          onSelectSlot={(cId, iso) => openQuickBook(cId, iso)}
-          onSelectAppointment={(appt) => setSelectedAppt(appt)}
-          onReschedule={handleReschedule}
-          onResize={handleResize}
-        />
-      ) : (
-        <WeekOverview
-          weekStartStr={getWeekStart(dateStr)}
-          appointments={scheduleData?.appointments ?? []}
-          onSelectDay={(d) => {
-            setDateStr(d);
-            setViewMode('day');
-          }}
-          onSelectAppointment={(appt) => setSelectedAppt(appt)}
-        />
-      )}
+      {/* Two-Column Pattern: Left Mini-Calendar & Chairs + Right Schedule Grid */}
+      <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
+        {/* Left Column */}
+        <div className="space-y-4 print:hidden">
+          <MiniMonthCalendar
+            selectedDate={dateStr}
+            weekStart={weekStart}
+            weekEnd={weekEnd}
+            onSelectDate={(d) => setDateStr(d)}
+          />
 
-      {/* Book Appointment Modal */}
-      <Modal open={bookOpen} title="Book Appointment" onClose={() => setBookOpen(false)}>
-        <form onSubmit={handleBookSubmit} className="space-y-4">
-          <div className="space-y-1">
-            <label className="block text-sm font-medium">Patient</label>
-            <select
-              required
-              value={patientId}
-              onChange={(e) => setPatientId(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-            >
-              {patientsData?.items.map((p) => (
-                <option key={p._id} value={p._id}>
-                  {p.fullName} ({p.phone})
-                </option>
-              ))}
-            </select>
-          </div>
+          <Card className="space-y-4 p-4">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Chairs</h2>
+            <div className="space-y-3">
+              {chairs.map((chair, idx) => {
+                const theme = getChairColorTheme(idx);
+                return (
+                  <button
+                    key={chair._id}
+                    type="button"
+                    onClick={() => setChairFilter((cur) => (cur === chair._id ? '' : chair._id))}
+                    className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition ${
+                      chairFilter === chair._id
+                        ? 'bg-slate-100 dark:bg-slate-800'
+                        : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                    }`}
+                  >
+                    <span className={`h-3 w-3 shrink-0 rounded-full ${theme.dot}`} />
+                    <div>
+                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                        {chair.name}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {chair.code}
+                        {chair.room ? ` · ${chair.room}` : ''}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="block text-sm font-medium">Chair</label>
+            <div className="flex items-center gap-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500 dark:border-slate-800">
+              <span className="flex items-center gap-1.5">
+                <span className="h-3 w-3 rounded border border-teal-500 bg-teal-50 dark:bg-teal-950" />
+                Confirmed
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-3 w-3 rounded border border-dashed border-slate-400" />
+                Awaiting
+              </span>
+            </div>
+          </Card>
+        </div>
+
+        {/* Right Schedule Card */}
+        <Card className="overflow-hidden p-0">
+          {/* Schedule Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" onClick={() => setDateStr(todayStr)}>
+                Today
+              </Button>
+              <div className="flex items-center rounded-lg border border-slate-200 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => handleShiftRange(-1)}
+                  className="p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleShiftRange(1)}
+                  className="p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+              <span className="ml-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                {rangeTitle}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 print:hidden">
               <select
-                required
-                value={chairId}
-                onChange={(e) => setChairId(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                value={chairFilter}
+                onChange={(e) => setChairFilter(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium dark:border-slate-700 dark:bg-slate-900"
               >
+                <option value="">All chairs</option>
                 {chairs.map((c) => (
                   <option key={c._id} value={c._id}>
                     {c.name}
                   </option>
                 ))}
               </select>
-            </div>
-            <div className="space-y-1">
-              <label className="block text-sm font-medium">Dentist</label>
-              <select
-                required
-                value={dentistId}
-                onChange={(e) => setDentistId(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-              >
-                {dentists.map((d) => (
-                  <option key={d._id} value={d._id}>
-                    {d.fullName}
-                  </option>
+
+              <div className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-800 dark:bg-slate-950">
+                {(['day', 'week', 'month'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setViewMode(mode)}
+                    className={`rounded-md px-3 py-1 text-xs font-medium capitalize transition ${
+                      viewMode === mode
+                        ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white'
+                        : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {mode}
+                  </button>
                 ))}
-              </select>
+              </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <Input
-              id="startTime"
-              label="Start Time (UTC)"
-              type="time"
-              required
-              value={startTimeLocal}
-              onChange={(e) => setStartTimeLocal(e.target.value)}
+          {isLoading ? (
+            <p className="py-16 text-center text-sm text-slate-500">Loading schedule...</p>
+          ) : viewMode === 'day' ? (
+            <ChairTimeline
+              dateStr={dateStr}
+              chairs={visibleChairs}
+              appointments={scheduleData?.appointments ?? []}
+              blockedTimes={scheduleData?.blockedTimes ?? []}
+              workingHours={settings?.workingHours ?? []}
+              canEdit={canEdit}
+              onSelectSlot={(_cId, iso) => {
+                setDateStr(iso.slice(0, 10));
+                setBookModalOpen(true);
+              }}
+              onSelectAppointment={(appt) => setSelectedAppt(appt)}
+              onReschedule={handleReschedule}
+              onResize={handleResize}
             />
-            <div className="space-y-1">
-              <label className="block text-sm font-medium">Duration</label>
-              <select
-                value={durationMin}
-                onChange={(e) => setDurationMin(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-              >
-                <option value="15">15 min</option>
-                <option value="30">30 min</option>
-                <option value="45">45 min</option>
-                <option value="60">60 min</option>
-                <option value="90">90 min</option>
-              </select>
-            </div>
-          </div>
+          ) : viewMode === 'week' ? (
+            <WeekTimeGrid
+              weekStartStr={weekStart}
+              selectedDate={dateStr}
+              chairs={chairs}
+              appointments={scheduleData?.appointments ?? []}
+              canEdit={canEdit}
+              onSelectSlot={(iso) => {
+                setDateStr(iso.slice(0, 10));
+                setBookModalOpen(true);
+              }}
+              onSelectAppointment={(appt) => setSelectedAppt(appt)}
+            />
+          ) : (
+            <MonthGrid
+              dateStr={dateStr}
+              chairs={chairs}
+              appointments={scheduleData?.appointments ?? []}
+              onSelectDay={(day) => {
+                setDateStr(day);
+                setViewMode('day');
+              }}
+              onSelectAppointment={(appt) => setSelectedAppt(appt)}
+            />
+          )}
+        </Card>
+      </div>
 
-          <Input
-            id="reason"
-            label="Reason / Procedure"
-            placeholder="Routine Checkup"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setBookOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={createMutation.isPending}>
-              {createMutation.isPending ? 'Booking...' : 'Confirm Booking'}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+      <NewAppointmentModal
+        open={bookModalOpen}
+        defaultDate={dateStr}
+        onClose={() => setBookModalOpen(false)}
+        onBooked={() => setBannerError(null)}
+      />
 
       {/* Block Time Modal */}
       <Modal open={blockOpen} title="Block Time Slot" onClose={() => setBlockOpen(false)}>
@@ -442,7 +461,12 @@ export default function CalendarPage() {
         {selectedAppt && (
           <div className="space-y-4 text-sm">
             <div className="flex items-center justify-between">
-              <span className="text-base font-semibold">{selectedAppt.patientId?.fullName}</span>
+              <Link
+                href={`/patients/${selectedAppt.patientId?._id}`}
+                className="text-base font-semibold text-teal-600 hover:underline"
+              >
+                {selectedAppt.patientId?.fullName}
+              </Link>
               <Badge tone="teal">{selectedAppt.status}</Badge>
             </div>
             <div className="space-y-1 text-slate-600 dark:text-slate-300">
@@ -452,7 +476,9 @@ export default function CalendarPage() {
                 Time: {selectedAppt.startTime.slice(0, 10)} · {selectedAppt.startTime.slice(11, 16)}–
                 {selectedAppt.endTime.slice(11, 16)} UTC
               </p>
-              {selectedAppt.reason && <p>Reason: {selectedAppt.reason}</p>}
+              {(selectedAppt.serviceName || selectedAppt.reason) && (
+                <p>Service / Reason: {selectedAppt.serviceName ?? selectedAppt.reason}</p>
+              )}
             </div>
 
             {canEdit && (
@@ -461,6 +487,7 @@ export default function CalendarPage() {
                 <div className="flex flex-wrap gap-2">
                   {[
                     AppointmentStatus.CONFIRMED,
+                    AppointmentStatus.CHECKED_IN,
                     AppointmentStatus.COMPLETED,
                     AppointmentStatus.NO_SHOW,
                     AppointmentStatus.CANCELLED,

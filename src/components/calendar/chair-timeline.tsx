@@ -12,6 +12,7 @@ const ROW_HEIGHT = 44; // px per 30-min slot
 const STATUS_BADGE: Record<AppointmentStatus, 'blue' | 'teal' | 'neutral' | 'amber' | 'rose'> = {
   [AppointmentStatus.BOOKED]: 'blue',
   [AppointmentStatus.CONFIRMED]: 'teal',
+  [AppointmentStatus.CHECKED_IN]: 'teal',
   [AppointmentStatus.COMPLETED]: 'neutral',
   [AppointmentStatus.NO_SHOW]: 'amber',
   [AppointmentStatus.CANCELLED]: 'rose',

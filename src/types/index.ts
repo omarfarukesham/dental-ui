@@ -86,7 +86,7 @@ export interface Patient {
   phone: string;
   email?: string;
   dateOfBirth?: string;
-  gender?: 'male' | 'female' | 'other';
+  gender?: 'child' | 'man' | 'women' | 'male' | 'female' | 'other';
   address?: string;
   emergencyContact?: {
     name?: string;
@@ -128,6 +128,7 @@ export interface AuditLogEntry {
 export enum AppointmentStatus {
   BOOKED = 'booked',
   CONFIRMED = 'confirmed',
+  CHECKED_IN = 'checked-in',
   COMPLETED = 'completed',
   NO_SHOW = 'no-show',
   CANCELLED = 'cancelled',
@@ -164,6 +165,9 @@ export interface AppointmentItem {
   endTime: string;
   status: AppointmentStatus;
   reason?: string;
+  serviceName?: string;
+  doctorFee?: number;
+  invoiceId?: string;
   notes?: string;
 }
 

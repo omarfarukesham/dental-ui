@@ -173,10 +173,14 @@ export const appointmentsApi = {
       body: JSON.stringify(payload),
     }),
 
-  updateStatus: (id: string, status: AppointmentStatus) =>
+  updateStatus: (
+    id: string,
+    status: AppointmentStatus,
+    extra?: { serviceName?: string; doctorFee?: number },
+  ) =>
     apiRequest<AppointmentItem>(`/appointments/${id}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, ...extra }),
     }),
 
   createBlockedTime: (payload: {
@@ -334,6 +338,23 @@ export const billingApi = {
       body: JSON.stringify(payload),
     }),
 
+  createDirect: (
+    patientId: string,
+    payload: {
+      items: Array<{
+        procedureId: string;
+        toothCode?: string;
+        quantity?: number;
+        unitPrice?: number;
+      }>;
+      notes?: string;
+    },
+  ) =>
+    apiRequest<InvoiceRecord>(`/billing/patients/${patientId}/invoices`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   recordPayment: (
     invoiceId: string,
     payload: { amount: number; method: PaymentMethod; reference?: string; notes?: string },
@@ -409,7 +430,7 @@ export const patientsApi = {
     phone: string;
     email?: string;
     dateOfBirth?: string;
-    gender?: 'male' | 'female' | 'other';
+    gender?: 'child' | 'man' | 'women' | 'male' | 'female' | 'other';
     address?: string;
     medicalAlerts?: string[];
     allergies?: string[];
