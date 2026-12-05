@@ -1,14 +1,14 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme inline {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-playfair), ui-serif, Georgia, serif;
+}
+
 :root {
   --background: #f8fafc;
   --foreground: #0f172a;
-}
-
-.dark {
-  --background: #0b1120;
-  --foreground: #f8fafc;
 }
 
 body {

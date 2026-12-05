@@ -5,7 +5,7 @@ import { AppointmentItem, AppointmentStatus, Chair } from '@/types';
 
 const START_HOUR = 8;
 const END_HOUR = 18;
-const HOUR_HEIGHT = 64; // px per hour
+const HOUR_HEIGHT = 80; // px per hour (30 min = 40px)
 
 function getUtcMinutes(iso: string): number {
   const d = new Date(iso);
@@ -16,6 +16,80 @@ function formatHourLabel(hour: number): string {
   if (hour === 12) return '12 pm';
   if (hour > 12) return `${hour - 12} pm`;
   return `${hour} am`;
+}
+
+interface PositionedAppt {
+  appt: AppointmentItem;
+  startMin: number;
+  endMin: number;
+  colIndex: number;
+  colCount: number;
+}
+
+/**
+ * Packs overlapping appointments within a single day column into non-overlapping
+ * side-by-side lanes (similar to Google Calendar / FullCalendar).
+ */
+function layoutDayAppointments(appts: AppointmentItem[]): PositionedAppt[] {
+  const normalized = appts
+    .map((appt) => {
+      const startMin = Math.max(getUtcMinutes(appt.startTime), START_HOUR * 60);
+      const endMin = Math.min(getUtcMinutes(appt.endTime), (END_HOUR + 1) * 60);
+      return { appt, startMin, endMin };
+    })
+    .filter((item) => item.endMin > item.startMin)
+    .sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
+
+  if (normalized.length === 0) return [];
+
+  // Group into connected overlap clusters
+  const clusters: Array<typeof normalized> = [];
+  let currentCluster: typeof normalized = [];
+  let clusterEnd = -1;
+
+  for (const item of normalized) {
+    if (currentCluster.length === 0 || item.startMin < clusterEnd) {
+      currentCluster.push(item);
+      clusterEnd = Math.max(clusterEnd, item.endMin);
+    } else {
+      clusters.push(currentCluster);
+      currentCluster = [item];
+      clusterEnd = item.endMin;
+    }
+  }
+  if (currentCluster.length > 0) {
+    clusters.push(currentCluster);
+  }
+
+  const result: PositionedAppt[] = [];
+
+  for (const cluster of clusters) {
+    const laneEnds: number[] = [];
+    const assigned: Array<{
+      appt: AppointmentItem;
+      startMin: number;
+      endMin: number;
+      colIndex: number;
+    }> = [];
+
+    for (const item of cluster) {
+      let lane = laneEnds.findIndex((end) => end <= item.startMin);
+      if (lane === -1) {
+        lane = laneEnds.length;
+        laneEnds.push(item.endMin);
+      } else {
+        laneEnds[lane] = item.endMin;
+      }
+      assigned.push({ ...item, colIndex: lane });
+    }
+
+    const colCount = laneEnds.length;
+    for (const item of assigned) {
+      result.push({ ...item, colCount });
+    }
+  }
+
+  return result;
 }
 
 interface WeekTimeGridProps {
@@ -51,11 +125,11 @@ export function WeekTimeGrid({
 
   return (
     <div className="overflow-x-auto">
-      <div className="min-w-[780px]">
+      <div className="min-w-[840px]">
         {/* Day Headers */}
         <div
           className="grid border-b border-slate-200 dark:border-slate-800"
-          style={{ gridTemplateColumns: '64px repeat(7, minmax(100px, 1fr))' }}
+          style={{ gridTemplateColumns: '60px repeat(7, minmax(110px, 1fr))' }}
         >
           <div className="py-3 text-center text-[11px] font-medium text-slate-400">UTC</div>
           {days.map((day) => {
@@ -83,7 +157,7 @@ export function WeekTimeGrid({
         {/* Time Grid */}
         <div
           className="relative grid"
-          style={{ gridTemplateColumns: '64px repeat(7, minmax(100px, 1fr))' }}
+          style={{ gridTemplateColumns: '60px repeat(7, minmax(110px, 1fr))' }}
         >
           {/* Hour Labels */}
           <div>
@@ -105,6 +179,7 @@ export function WeekTimeGrid({
                 a.startTime.slice(0, 10) === day.key &&
                 a.status !== AppointmentStatus.CANCELLED,
             );
+            const positioned = layoutDayAppointments(dayAppts);
 
             return (
               <div
@@ -127,42 +202,49 @@ export function WeekTimeGrid({
                   );
                 })}
 
-                {/* Positioned Appointments */}
-                {dayAppts.map((appt) => {
-                  const startMin = Math.max(getUtcMinutes(appt.startTime), START_HOUR * 60);
-                  const endMin = Math.min(getUtcMinutes(appt.endTime), (END_HOUR + 1) * 60);
-                  if (endMin <= startMin) return null;
-
-                  const top = ((startMin - START_HOUR * 60) / 60) * HOUR_HEIGHT;
-                  const height = Math.max(((endMin - startMin) / 60) * HOUR_HEIGHT - 3, 28);
+                {/* Side-by-side Non-overlapping Appointment Cards */}
+                {positioned.map(({ appt, startMin, endMin, colIndex, colCount }) => {
+                  const top = ((startMin - START_HOUR * 60) / 60) * HOUR_HEIGHT + 1;
+                  const height = Math.max(((endMin - startMin) / 60) * HOUR_HEIGHT - 2, 24);
+                  const isCompact = height < 36;
 
                   const chairIdx = chairIndexMap.get(appt.chairId?._id ?? '') ?? 0;
                   const theme = getChairColorTheme(chairIdx);
                   const isAwaiting = appt.status === AppointmentStatus.BOOKED;
 
+                  const widthPct = 100 / colCount;
+                  const leftPct = colIndex * widthPct;
+
+                  const tooltipText = `${appt.patientId?.fullName ?? 'Patient'} · ${appt.startTime.slice(11, 16)}–${appt.endTime.slice(11, 16)} · ${appt.chairId?.name ?? ''} · ${appt.dentistId?.fullName ?? ''}`;
+
                   return (
                     <button
                       key={appt._id}
                       type="button"
+                      title={tooltipText}
                       onClick={(e) => {
                         e.stopPropagation();
                         onSelectAppointment(appt);
                       }}
                       style={{
-                        top: top + 1,
+                        top,
                         height,
+                        left: `calc(${leftPct}% + 2px)`,
+                        width: `calc(${widthPct}% - 4px)`,
                         borderLeftColor: theme.accent,
                       }}
-                      className={`absolute inset-x-1 z-10 flex flex-col items-start overflow-hidden rounded-lg border border-l-4 px-2 py-1 text-left transition hover:shadow-md ${theme.bg} ${theme.border} ${
+                      className={`absolute z-10 flex flex-col justify-center overflow-hidden rounded-md border border-l-[3px] px-1.5 text-left leading-tight transition hover:z-20 hover:shadow-md ${theme.bg} ${theme.border} ${
                         isAwaiting ? 'border-dashed' : 'border-solid'
                       }`}
                     >
-                      <span className={`truncate w-full text-[11px] font-bold ${theme.text}`}>
+                      <span className={`w-full truncate text-[11px] font-semibold ${theme.text}`}>
                         {appt.patientId?.fullName ?? 'Patient'}
                       </span>
-                      <span className="truncate w-full text-[10px] text-slate-600 dark:text-slate-300">
-                        {appt.serviceName || appt.reason || appt.chairId?.code}
-                      </span>
+                      {!isCompact && (
+                        <span className="w-full truncate text-[10px] text-slate-600 dark:text-slate-300">
+                          {appt.serviceName || appt.reason || appt.chairId?.code}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
