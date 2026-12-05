@@ -52,8 +52,11 @@ export function TreatmentPlansTab({
     queryFn: () => treatmentPlansApi.listByPatient(patientId),
   });
 
-  const invalidate = () =>
+  const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['treatment-plans', patientId] });
+    queryClient.invalidateQueries({ queryKey: ['billing'] });
+    queryClient.invalidateQueries({ queryKey: ['appointments'] });
+  };
 
   const createPlanMutation = useMutation({
     mutationFn: (title: string) => treatmentPlansApi.create(patientId, { title }),

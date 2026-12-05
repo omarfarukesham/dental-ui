@@ -8,13 +8,14 @@ import { useState } from 'react';
 import { PatientBillingTab } from '@/components/billing/patient-billing-tab';
 import { OdontogramTab } from '@/components/odontogram/odontogram-tab';
 import { PatientFilesTab } from '@/components/patients/patient-files-tab';
+import { PatientPrescriptionTab } from '@/components/patients/patient-prescription-tab';
 import { PatientTimelineTab } from '@/components/patients/patient-timeline-tab';
 import { TreatmentPlansTab } from '@/components/treatment-plans/treatment-plans-tab';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { patientsApi } from '@/lib/api/endpoints';
 
-const TABS = ['Overview', 'Chart', 'Plan', 'Billing', 'Files', 'History'] as const;
+const TABS = ['Overview', 'Chart', 'Plan', 'Billing', 'Reports', 'Prescription', 'History'] as const;
 type PatientTab = (typeof TABS)[number];
 
 export default function PatientProfilePage() {
@@ -147,8 +148,10 @@ export default function PatientProfilePage() {
         <TreatmentPlansTab patientId={patient._id} patientName={patient.fullName} />
       ) : activeTab === 'Billing' ? (
         <PatientBillingTab patientId={patient._id} />
-      ) : activeTab === 'Files' ? (
+      ) : activeTab === 'Reports' ? (
         <PatientFilesTab patientId={patient._id} />
+      ) : activeTab === 'Prescription' ? (
+        <PatientPrescriptionTab patient={patient} />
       ) : (
         <PatientTimelineTab patientId={patient._id} />
       )}

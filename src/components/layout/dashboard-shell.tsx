@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Bell,
   Calendar,
+  CheckSquare,
   ClipboardList,
   Globe,
   LayoutDashboard,
@@ -12,6 +13,7 @@ import {
   Menu,
   MessageSquare,
   Receipt,
+  Scan,
   Settings,
   Users,
   X,
@@ -60,6 +62,18 @@ const NAV_GROUPS: NavGroup[] = [
         label: 'Patients',
         icon: Users,
         module: ModuleName.PATIENTS,
+      },
+      {
+        href: '/tooth-charts',
+        label: 'Tooth charts',
+        icon: Scan,
+        module: ModuleName.ODONTOGRAM,
+      },
+      {
+        href: '/treatment-plans',
+        label: 'Treatment plans',
+        icon: CheckSquare,
+        module: ModuleName.TREATMENT_PLANS,
       },
       {
         href: '/procedures',

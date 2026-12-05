@@ -518,9 +518,9 @@ export default function QueuePage() {
                       </div>
 
                       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                        {appt.patientId?.patientCode && (
-                          <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                            {appt.patientId.patientCode}
+                        {appt.flowVisitId && (
+                          <span className="rounded-md border border-teal-200 bg-teal-50/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#0D7377]">
+                            {appt.flowVisitId}
                           </span>
                         )}
                         {appt.chairId?.code && (
@@ -528,16 +528,33 @@ export default function QueuePage() {
                             {appt.chairId.code}
                           </span>
                         )}
-                        {(appt.serviceName || appt.reason) && (
-                          <span className="rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700">
-                            {appt.serviceName ?? appt.reason}
-                          </span>
-                        )}
                         {appt.doctorFee !== undefined && (
                           <Badge tone={appt.doctorFee > 0 ? 'amber' : 'teal'}>
                             {appt.doctorFee > 0 ? `Fee: $${appt.doctorFee}` : 'Free Exam'}
                           </Badge>
                         )}
+                        {appt.paymentStatus &&
+                          (appt.paymentStatus === 'paid' ? (
+                            <span className="inline-flex items-center rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                              Paid
+                            </span>
+                          ) : (
+                            <Badge
+                              tone={
+                                appt.paymentStatus === 'free'
+                                  ? 'teal'
+                                  : appt.paymentStatus === 'partial'
+                                    ? 'amber'
+                                    : 'rose'
+                              }
+                            >
+                              {appt.paymentStatus === 'free'
+                                ? 'Free'
+                                : appt.paymentStatus === 'partial'
+                                  ? 'Partial'
+                                  : 'Unpaid'}
+                            </Badge>
+                          ))}
                       </div>
                     </div>
 
@@ -702,6 +719,28 @@ export default function QueuePage() {
                       </span>
 
                       <div className="flex items-center gap-2">
+                        {appt.paymentStatus &&
+                          (appt.paymentStatus === 'paid' ? (
+                            <span className="inline-flex items-center rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                              Paid
+                            </span>
+                          ) : (
+                            <Badge
+                              tone={
+                                appt.paymentStatus === 'free'
+                                  ? 'teal'
+                                  : appt.paymentStatus === 'partial'
+                                    ? 'amber'
+                                    : 'rose'
+                              }
+                            >
+                              {appt.paymentStatus === 'free'
+                                ? 'Free'
+                                : appt.paymentStatus === 'partial'
+                                  ? 'Partial'
+                                  : 'Unpaid'}
+                            </Badge>
+                          ))}
                         {appt.doctorFee !== undefined && (
                           <Badge tone={appt.doctorFee > 0 ? 'amber' : 'teal'}>
                             {appt.doctorFee > 0 ? `Fee: $${appt.doctorFee}` : 'Free Exam'}
@@ -743,7 +782,12 @@ export default function QueuePage() {
                         </div>
 
                         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                          {appt.patientId?.patientCode && (
+                          {appt.flowVisitId && (
+                            <span className="rounded-md border border-teal-200 bg-teal-50/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#0D7377]">
+                              {appt.flowVisitId}
+                            </span>
+                          )}
+                          {!isDentist && appt.patientId?.patientCode && (
                             <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
                               {appt.patientId.patientCode}
                             </span>
@@ -753,7 +797,7 @@ export default function QueuePage() {
                               {appt.chairId.code}
                             </span>
                           )}
-                          {(appt.serviceName || appt.reason) && (
+                          {!isDentist && (appt.serviceName || appt.reason) && (
                             <span className="rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700">
                               {appt.serviceName ?? appt.reason}
                             </span>
@@ -772,20 +816,39 @@ export default function QueuePage() {
                         >
                           Open Patient
                         </Link>
-                        {canEdit && appt.status === AppointmentStatus.CHECKED_IN && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              statusMutation.mutate({
-                                id: appt._id,
-                                status: AppointmentStatus.COMPLETED,
-                              })
-                            }
-                            className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700"
-                          >
-                            Complete
-                          </button>
-                        )}
+                        {canEdit &&
+                          appt.status === AppointmentStatus.CHECKED_IN &&
+                          (() => {
+                            const isPaymentPending =
+                              appt.paymentStatus === 'unpaid' ||
+                              appt.paymentStatus === 'partial' ||
+                              (!appt.paymentStatus &&
+                                ((appt.doctorFee ?? 0) > 0 || Boolean(appt.invoiceId)));
+                            return (
+                              <button
+                                type="button"
+                                disabled={isPaymentPending || statusMutation.isPending}
+                                title={
+                                  isPaymentPending
+                                    ? 'Payment must be completed before marking as complete'
+                                    : 'Mark visit as completed'
+                                }
+                                onClick={() =>
+                                  statusMutation.mutate({
+                                    id: appt._id,
+                                    status: AppointmentStatus.COMPLETED,
+                                  })
+                                }
+                                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                                  isPaymentPending
+                                    ? 'cursor-not-allowed bg-slate-200 text-slate-400'
+                                    : 'bg-emerald-600 text-white shadow-xs hover:bg-emerald-700'
+                                }`}
+                              >
+                                Complete
+                              </button>
+                            );
+                          })()}
                         {renderMoreMenu(appt, 'active')}
                       </div>
                     </div>

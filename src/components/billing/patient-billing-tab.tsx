@@ -209,8 +209,13 @@ export function PatientBillingTab({ patientId }: { patientId: string }) {
                 className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
               >
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono font-semibold">{inv.invoiceNumber}</span>
+                    {inv.flowVisitId && (
+                      <span className="rounded-md border border-teal-200 bg-teal-50/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#0D7377]">
+                        {inv.flowVisitId}
+                      </span>
+                    )}
                     <Badge tone={STATUS_TONE[inv.status]}>{inv.status}</Badge>
                   </div>
                   <p className="text-xs text-slate-500">
@@ -367,7 +372,10 @@ export function PatientBillingTab({ patientId }: { patientId: string }) {
               onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
             >
-              <option value={PaymentMethod.CARD}>Card</option>
+              <option value={PaymentMethod.CARD}>Card (Credit / Debit)</option>
+              <option value={PaymentMethod.APPLE_PAY}>Apple Pay</option>
+              <option value={PaymentMethod.GOOGLE_PAY}>Google Pay</option>
+              <option value={PaymentMethod.TAP_TO_PAY}>Tap-to-Pay (NFC)</option>
               <option value={PaymentMethod.CASH}>Cash</option>
               <option value={PaymentMethod.BANK_TRANSFER}>Bank Transfer</option>
             </select>

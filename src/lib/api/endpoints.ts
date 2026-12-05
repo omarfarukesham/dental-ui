@@ -23,6 +23,8 @@ import {
   PatientTimelineEvent,
   PaymentMethod,
   PaymentRecord,
+  PrescriptionMedication,
+  PrescriptionRecord,
   ProcedureItem,
   PublicSitePayload,
   QuoteRequestItem,
@@ -380,6 +382,20 @@ export const billingApi = {
   },
 };
 
+export const paymentsApi = {
+  checkout: (payload: {
+    invoiceId: string;
+    amount: number;
+    method: PaymentMethod;
+    reference?: string;
+    notes?: string;
+  }) =>
+    apiRequest<{ invoice: InvoiceRecord; payment: PaymentRecord }>('/payments/checkout', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};
+
 export const remindersApi = {
   listLogs: (page = 1, limit = 30) =>
     apiRequest<PaginatedResponse<ReminderLogItem>>(`/reminders/logs?page=${page}&limit=${limit}`),
@@ -449,6 +465,41 @@ export const patientsApi = {
 
   getTimeline: (id: string) =>
     apiRequest<PatientTimelineEvent[]>(`/patients/${id}/timeline`),
+};
+
+export const prescriptionsApi = {
+  listByPatient: (patientId: string) =>
+    apiRequest<PrescriptionRecord[]>(`/patients/${patientId}/prescriptions`),
+
+  create: (
+    patientId: string,
+    payload: {
+      encounterType: string;
+      symptoms: string[];
+      diagnosis?: string;
+      toothCodes?: string;
+      medications: PrescriptionMedication[];
+      treatmentPlanAdvice: string;
+      doctorRemark: string;
+      importantInformation?: string;
+      followUpDate?: string;
+    },
+  ) =>
+    apiRequest<PrescriptionRecord>(`/patients/${patientId}/prescriptions`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  fetchPdfBlobUrl: async (id: string) => {
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
+    const { accessToken } = getStoredTokens();
+    const res = await fetch(`${baseUrl}/prescriptions/${id}/pdf`, {
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+    });
+    if (!res.ok) throw new Error('Unable to load prescription PDF');
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  },
 };
 
 export const attachmentsApi = {

@@ -168,6 +168,9 @@ export interface AppointmentItem {
   serviceName?: string;
   doctorFee?: number;
   invoiceId?: string;
+  flowVisitId?: string;
+  paymentStatus?: 'unpaid' | 'free' | 'partial' | 'paid';
+  flowVisitClosedAt?: string;
   notes?: string;
 }
 
@@ -308,6 +311,9 @@ export enum InvoiceStatus {
 export enum PaymentMethod {
   CASH = 'cash',
   CARD = 'card',
+  APPLE_PAY = 'apple_pay',
+  GOOGLE_PAY = 'google_pay',
+  TAP_TO_PAY = 'tap_to_pay',
   BANK_TRANSFER = 'bank_transfer',
 }
 
@@ -340,6 +346,7 @@ export interface InvoiceRecord {
   amountPaid: number;
   balanceDue: number;
   status: InvoiceStatus;
+  flowVisitId?: string;
   items: InvoiceItem[];
   issuedByName: string;
   issuedAt: string;
@@ -457,6 +464,38 @@ export interface PublicSitePayload {
     category: string;
     defaultPrice?: number;
   }>;
+}
+
+export interface PrescriptionMedication {
+  medicineName: string;
+  strength?: string;
+  dose?: string;
+  route?: string;
+  frequency?: string;
+  duration?: string;
+  notes?: string;
+}
+
+export interface PrescriptionRecord {
+  _id: string;
+  rxNumber: string;
+  patientId: string;
+  flowVisitId?: string;
+  dentistId: string;
+  dentistName: string;
+  encounterType: string;
+  symptoms: string[];
+  diagnosis?: string;
+  toothCodes?: string;
+  medications: PrescriptionMedication[];
+  treatmentPlanAdvice: string;
+  doctorRemark: string;
+  importantInformation?: string;
+  followUpDate?: string;
+  qrToken: string;
+  status: 'signed' | 'draft';
+  signedAt: string;
+  createdAt: string;
 }
 
 export interface BookingRequestItem {
